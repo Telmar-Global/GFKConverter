@@ -209,7 +209,7 @@ namespace GFKConverter
                 if (id.Length == 0)
                     continue;
 
-                id = id.PadLeft(8, '0');
+                id = id.PadLeft(10, '0');
                 if (ids.Add(id) && orderedIds != null)
                     orderedIds.Add(id);
             }
@@ -237,7 +237,7 @@ namespace GFKConverter
 
                         DateTime date = ParseDate(fields[0].Trim());
                         string person = fields[1].Trim();
-                        person = person.Replace("\"", "").PadLeft(8, '0');
+                        person = person.Replace("\"", "").PadLeft(10, '0');
                         string weight = fields[2].Trim().Replace("\"", "");
                         decimal weightValue = decimal.Parse(weight, NumberStyles.Number, CultureInfo.InvariantCulture);
                         weight = decimal.Truncate(weightValue * 10000m).ToString("0", CultureInfo.InvariantCulture);
@@ -251,6 +251,7 @@ namespace GFKConverter
         private static void ConvertGFKViewing(List<string> pinasFiles, string gffDirectory, List<string> domesticids, HashSet<string> missingGewViewers)
         {
             Dictionary<int, string> stationMap = ReadStationMap();
+            HashSet<int> ignoredStations = ReadIgnoredStations();
             HashSet<string> unknownStations = new HashSet<string>();
             foreach (string pinasFile in pinasFiles)
             {
@@ -266,12 +267,33 @@ namespace GFKConverter
                         continue;
 
                     string[] headings = lines[0].Split(';');
+                    int personIdColumn = FindHeadingColumn(headings, "Person-ID");
                     int guestViewingColumn = FindHeadingColumn(headings, "Guest Viewing");
-                    int vodPlatformColumn = FindHeadingColumn(headings, "VOD-Platform");
+                    int vodPlatformColumn = FindHeadingColumn(headings, "Streaming Platform");
+                    int sourceMediaColumn = FindHeadingColumn(headings, "Source Media");
+                    int playBackDateColumn = FindHeadingColumn(headings, "Playback date in format yyyy.mm.dd");
+                    int stationIdColumn = FindHeadingColumn(headings, "Station ID");
+                    int stationColumn = FindHeadingColumn(headings, "Station");
+                    int starttimeColumn = FindHeadingColumn(headings, "Starttime of broadcast/interval");
+                    int durationColumn = FindHeadingColumn(headings, "Viewing duration in seconds");
+                    if (personIdColumn < 0)
+                        throw new Exception("Column \"Person-ID\" was not found in " + pinasFile);
                     if (guestViewingColumn < 0)
                         throw new Exception("Column \"Guest Viewing\" was not found in " + pinasFile);
                     if (vodPlatformColumn < 0)
-                        throw new Exception("Column \"VOD-Platform\" was not found in " + pinasFile);
+                        throw new Exception("Column \"Streaming Platform\" was not found in " + pinasFile);
+                    if (sourceMediaColumn < 0)
+                        throw new Exception("Column \"Source Media\" was not found in " + pinasFile);
+                    if (playBackDateColumn < 0)
+                        throw new Exception("Column \"Playback date in format yyyy.mm.dd\" was not found in " + pinasFile);
+                    if (stationIdColumn < 0)
+                        throw new Exception("Column \"Station ID\" was not found in " + pinasFile);
+                    if (stationColumn < 0)
+                        throw new Exception("Column \"Station\" was not found in " + pinasFile);
+                    if (starttimeColumn < 0)
+                        throw new Exception("Column \"Starttime of broadcast/interval\" was not found in " + pinasFile);
+                    if (durationColumn < 0)
+                        throw new Exception("Column \"Viewing duration in seconds\" was not found in " + pinasFile);
 
                     for (int i = 1; i < lines.Length; i++)
                     {
@@ -285,22 +307,22 @@ namespace GFKConverter
 
                         DateTime progdate = ParseDate(fields[1].Trim());
                         DateTime usagedate = ParseDate(fields[2].Trim());
-                        bool hasplaybackdate = (fields[14].Trim() != "");
+                        bool hasplaybackdate = (fields[playBackDateColumn].Trim() != "");
                         if (hasplaybackdate)
                         {
-                            usagedate = ParseDate(fields[14].Trim());
+                            usagedate = ParseDate(fields[playBackDateColumn].Trim());
                         }
 
-                        string HHID = fields[4].Trim().Replace("\"", "").PadLeft(8, '0');
+                        string HHID = fields[personIdColumn].Trim().Replace("\"", "").PadLeft(10, '0');
                         if (missingGewViewers.Contains(HHID))
                             continue;
 
-                        string stationRaw = fields[10].Trim().Replace("\"", "");
+                        string stationRaw = fields[stationIdColumn].Trim().Replace("\"", "");
                         //Station 0 must be included now, but only the viewing session, not the Total
                         //Now include again, becasue FLO file cannot handle big numbers 
                         int stationRawValue;
                         if (int.TryParse(stationRaw, NumberStyles.Integer, CultureInfo.InvariantCulture, out stationRawValue)
-                            && stationRawValue == 0)
+                            && (stationRawValue == 0 || ignoredStations.Contains(stationRawValue)))
                             continue;
 
                         string station = stationRaw.PadLeft(4, '0');
@@ -315,22 +337,25 @@ namespace GFKConverter
                         }
                         else if (unknownStations.Add(station))
                         {
-                            Console.WriteLine("Station number " + station + " is not defined in GfKStats.txt");
+                            string msg = "Station number " + station + " is not defined in GfKStats.txt";
+                            Console.WriteLine(msg);
+                            AppendToLog(msg);
                         }
 
-                        string stnname = fields.Length > 9 ? fields[9].Trim().Replace("\"", "") : "";
+                        string stnname = fields.Length > stationColumn ? fields[stationColumn].Trim().Replace("\"", "") : "";
                         if (!uniqueStations.ContainsKey(station))
                             uniqueStations.Add(station, stnname);
 
-                        string starttime = fields[11].Trim().Replace("\"", "").PadLeft(8, '0');
+                        string starttime = fields[starttimeColumn].Trim().Replace("\"", "").PadLeft(8, '0');
                         if (starttime.StartsWith("00"))
                             starttime = "24" + starttime.Substring(2);
                         else if (starttime.StartsWith("01"))
                             starttime = "25" + starttime.Substring(2);
                         starttime = starttime.Replace(":", "");
-                        string duration = fields[12].Trim().Replace("\"", "").PadLeft(5, '0');
+                        string duration = fields[durationColumn].Trim().Replace("\"", "").PadLeft(5, '0');
                         string outofhome = fields[guestViewingColumn].Trim().Replace("\"", "");
                         string vodPlatform = fields[vodPlatformColumn].Trim().Replace("\"", "");
+                        string sourceMedia = fields[sourceMediaColumn].Trim().Replace("\"", "");
                         //Now some logic about the flags
                         char[] TSVflags = "0000".ToCharArray();
                         char[] viewflags = "0000000000000000".ToCharArray();
@@ -345,6 +370,11 @@ namespace GFKConverter
                         if (domesticids.Contains(HHID))
                         {
                             viewflags[2] = '1';
+                        }
+                        //Flag 14 must be set if sourceMedia = 2
+                        if (sourceMedia == "2")
+                        {
+                            viewflags[13] = '1';
                         }
                         // Time shifted viewing is when the record has a playback date.
                         // Flag 4 - Set for normal viewing playbackdate = date
@@ -458,7 +488,7 @@ namespace GFKConverter
                         if (fields.Length < 1)
                             continue;
 
-                        string firstItem = fields[0].Trim().Replace("\"", "").PadLeft(8, '0');
+                        string firstItem = fields[0].Trim().Replace("\"", "").PadLeft(10, '0');
                         if (!gewNumbers.Contains(firstItem))
                             continue;
 
@@ -496,6 +526,94 @@ namespace GFKConverter
             return domesticids;
         }
 
+        public static string WriteStationsMissingFromGfkStats(IEnumerable<string> pinasFiles)
+        {
+            Dictionary<int, string> stationMap = ReadStationMap();
+            Dictionary<int, string> missingStations = new Dictionary<int, string>();
+
+            foreach (string pinasFile in pinasFiles)
+            {
+                if (!File.Exists(pinasFile))
+                    continue;
+
+                string[] lines = File.ReadAllLines(pinasFile);
+                if (lines.Length == 0)
+                    continue;
+
+                string[] headings = lines[0].Split(';');
+                int stationIdColumn = FindHeadingColumn(headings, "Station ID");
+                int stationColumn = FindHeadingColumn(headings, "Station");
+                if (stationIdColumn < 0 || stationColumn < 0)
+                    continue;
+
+                for (int i = 1; i < lines.Length; i++)
+                {
+                    string line = lines[i].Trim();
+                    if (line.Length == 0)
+                        continue;
+
+                    string[] fields = line.Split(';');
+                    if (fields.Length <= stationIdColumn || fields.Length <= stationColumn)
+                        continue;
+
+                    string stationRaw = fields[stationIdColumn].Trim().Replace("\"", "");
+                    int stationRawValue;
+                    if (!int.TryParse(stationRaw, NumberStyles.Integer, CultureInfo.InvariantCulture, out stationRawValue))
+                        continue;
+
+                    if (stationMap.ContainsKey(stationRawValue))
+                        continue;
+
+                    string stationName = fields[stationColumn].Trim().Replace("\"", "");
+                    string existingName;
+                    if (!missingStations.TryGetValue(stationRawValue, out existingName) || existingName.Length == 0)
+                        missingStations[stationRawValue] = stationName;
+                }
+            }
+
+            string logPath = GetLogPath();
+            bool onlyStationZero = missingStations.Count == 1 && missingStations.ContainsKey(0);
+            if (missingStations.Count == 0 || onlyStationZero)
+            {
+                if (File.Exists(logPath))
+                    File.Delete(logPath);
+
+                if (onlyStationZero)
+                    return "Only station 0 is missing from GFKStats. GFKStats.log was not written.";
+                return "No PINAS stations are missing from GFKStats. GFKStats.log was not written.";
+            }
+
+            EnsureLogDirectory();
+
+            List<int> stations = new List<int>(missingStations.Keys);
+            stations.Sort();
+            using (StreamWriter sw = new StreamWriter(logPath))
+            {
+                foreach (int station in stations)
+                    sw.WriteLine(station.ToString(CultureInfo.InvariantCulture) + " - " + missingStations[station]);
+            }
+
+            return "Wrote " + stations.Count + " station(s) to " + logPath;
+        }
+
+        private static string GetLogPath()
+        {
+            return Path.Combine(Directory.GetCurrentDirectory(), "logs", "GFKStats.log");
+        }
+
+        private static void EnsureLogDirectory()
+        {
+            string logDirectory = Path.Combine(Directory.GetCurrentDirectory(), "logs");
+            if (!Directory.Exists(logDirectory))
+                Directory.CreateDirectory(logDirectory);
+        }
+
+        private static void AppendToLog(string message)
+        {
+            EnsureLogDirectory();
+            File.AppendAllText(GetLogPath(), message + Environment.NewLine);
+        }
+
         private static Dictionary<int, string> ReadStationMap()
         {
             Dictionary<int, string> stationMap = new Dictionary<int, string>();
@@ -524,6 +642,33 @@ namespace GFKConverter
                 stationMap[gfkStation] = telmarStation;
             }
             return stationMap;
+        }
+
+        private static HashSet<int> ReadIgnoredStations()
+        {
+            HashSet<int> ignoredStations = new HashSet<int>();
+            string path = Path.Combine(Properties.Settings.Default.MapFiles, "GFKIgnore.TXT");
+            if (!File.Exists(path))
+                throw new FileNotFoundException("GFKIgnore.TXT file not found in directory " + Properties.Settings.Default.MapFiles);
+
+            string[] lines = File.ReadAllLines(path);
+            foreach (string strline in lines)
+            {
+                string line = strline.Trim();
+                if (line.Length == 0)
+                    continue;
+
+                string[] fields = line.Split(';');
+                if (fields.Length < 1)
+                    continue;
+
+                int stationNumber;
+                if (!int.TryParse(fields[0].Trim().Replace("\"", ""), NumberStyles.Integer, CultureInfo.InvariantCulture, out stationNumber))
+                    continue;
+
+                ignoredStations.Add(stationNumber);
+            }
+            return ignoredStations;
         }
 
         private static HashSet<DemoControlInfo> ReadDemoControl()

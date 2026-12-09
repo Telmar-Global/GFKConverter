@@ -308,5 +308,33 @@ namespace GFKConverter
         {
 
         }
+
+        private void btnGFKStats_Click(object sender, EventArgs e)
+        {
+            Cursor previousCursor = Cursor.Current;
+            Cursor.Current = Cursors.WaitCursor;
+            try
+            {
+                List<string> pinasFiles = new List<string>();
+                foreach (object item in listFiles.Items)
+                {
+                    string fileName = item.ToString();
+                    if (fileName.StartsWith("PINAS", StringComparison.OrdinalIgnoreCase))
+                        pinasFiles.Add(Path.Combine(textGfkDir.Text, fileName));
+                }
+
+                string message = GFKBatchConverter.WriteStationsMissingFromGfkStats(pinasFiles);
+                txtInfo.Text = message;
+                MessageBox.Show(message);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message);
+            }
+            finally
+            {
+                Cursor.Current = previousCursor;
+            }
+        }
     }
 }

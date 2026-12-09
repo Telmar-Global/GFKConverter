@@ -47,6 +47,7 @@
             this.lbDates = new System.Windows.Forms.ListBox();
             this.groupBox4 = new System.Windows.Forms.GroupBox();
             this.tvDemo = new System.Windows.Forms.TreeView();
+            this.btnGFKStats = new System.Windows.Forms.Button();
             this.groupBox1.SuspendLayout();
             this.groupBox2.SuspendLayout();
             this.groupBox3.SuspendLayout();
@@ -65,7 +66,7 @@
             // 
             // button6
             // 
-            this.button6.Location = new System.Drawing.Point(665, 255);
+            this.button6.Location = new System.Drawing.Point(665, 284);
             this.button6.Name = "button6";
             this.button6.Size = new System.Drawing.Size(76, 23);
             this.button6.TabIndex = 6;
@@ -234,11 +235,22 @@
             this.tvDemo.TabIndex = 0;
             this.tvDemo.AfterSelect += new System.Windows.Forms.TreeViewEventHandler(this.treeView1_AfterSelect);
             // 
+            // btnGFKStats
+            // 
+            this.btnGFKStats.Location = new System.Drawing.Point(574, 255);
+            this.btnGFKStats.Name = "btnGFKStats";
+            this.btnGFKStats.Size = new System.Drawing.Size(165, 23);
+            this.btnGFKStats.TabIndex = 14;
+            this.btnGFKStats.Text = "Analyze stations";
+            this.btnGFKStats.UseVisualStyleBackColor = true;
+            this.btnGFKStats.Click += new System.EventHandler(this.btnGFKStats_Click);
+            // 
             // GFKConvert
             // 
             this.AutoScaleDimensions = new System.Drawing.SizeF(6F, 13F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             this.ClientSize = new System.Drawing.Size(751, 386);
+            this.Controls.Add(this.btnGFKStats);
             this.Controls.Add(this.groupBox4);
             this.Controls.Add(this.groupBox3);
             this.Controls.Add(this.groupBox2);
@@ -278,5 +290,6 @@
         private System.Windows.Forms.ListBox lbDates;
         private System.Windows.Forms.GroupBox groupBox4;
         private System.Windows.Forms.TreeView tvDemo;
+        private System.Windows.Forms.Button btnGFKStats;
     }
 }
