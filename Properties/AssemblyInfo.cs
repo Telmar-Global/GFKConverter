@@ -35,3 +35,4 @@ using System.Runtime.InteropServices;
 [assembly: AssemblyVersion("1.0.11.0")]
 [assembly: AssemblyFileVersion("1.0.11.0")]
 // 4-11-20: first version change: change to write stn files for all modified files, based on v-file
+// 1-12-26: Added logic for flag 14 - Source Media

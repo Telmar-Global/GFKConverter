@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Text;
 using System.Windows.Forms;
 using System.IO;
+using static System.Collections.Specialized.BitVector32;
 
 namespace GFKConverter
 {
@@ -14,10 +15,98 @@ namespace GFKConverter
             "yyyy.MM.dd"
         };
 
+        private static StreamWriter _logWriter;
+        private static TextWriter _originalConsoleOut;
+
+        private class ConsoleAndLogWriter : TextWriter
+        {
+            private readonly TextWriter _console;
+            private readonly TextWriter _log;
+
+            public ConsoleAndLogWriter(TextWriter console, TextWriter log)
+            {
+                _console = console;
+                _log = log;
+            }
+
+            public override Encoding Encoding
+            {
+                get { return _console.Encoding; }
+            }
+
+            public override void Write(char value)
+            {
+                _console.Write(value);
+                _log.Write(value);
+            }
+
+            public override void Write(string value)
+            {
+                _console.Write(value);
+                _log.Write(value);
+            }
+
+            public override void WriteLine()
+            {
+                _console.WriteLine();
+                _log.WriteLine();
+            }
+
+            public override void WriteLine(string value)
+            {
+                _console.WriteLine(value);
+                _log.WriteLine(value);
+            }
+        }
+
+        public static void OpenLog()
+        {
+            if (_logWriter != null)
+                return;
+
+            string logDirectory = Directory.GetCurrentDirectory() + "\\logs";
+            if (!Directory.Exists(logDirectory))
+                Directory.CreateDirectory(logDirectory);
+
+            string logPath = logDirectory + "\\GfKConv-" + DateTime.Now.ToString("yyyyMMddHHmm") + ".log";
+            _logWriter = new StreamWriter(logPath, true);
+            _logWriter.AutoFlush = true;
+            _originalConsoleOut = Console.Out;
+            Console.SetOut(new ConsoleAndLogWriter(_originalConsoleOut, _logWriter));
+        }
+
+        public static void CloseLog()
+        {
+            if (_originalConsoleOut != null)
+            {
+                Console.SetOut(_originalConsoleOut);
+                _originalConsoleOut = null;
+            }
+
+            if (_logWriter == null)
+                return;
+
+            _logWriter.Close();
+            _logWriter = null;
+        }
+
+        private static void Report(string message, bool useGUI)
+        {
+            if (useGUI)
+                MessageBox.Show(message);
+            else
+                Console.WriteLine(message);
+
+            if (useGUI && _logWriter != null)
+                _logWriter.WriteLine(message);
+        }
+
         public static int Convertfiles(List<string> filestoProcess, bool useGUI)
         {
+            bool closeLogOnExit = _logWriter == null;
             try
             {
+                OpenLog();
                 List<string> gewFiles = new List<string>();
                 List<string> pinasFiles = new List<string>();
                 List<string> stamFiles = new List<string>();
@@ -39,25 +128,17 @@ namespace GFKConverter
                 if (gewFiles.Count == 0 && pinasFiles.Count == 0 && stamFiles.Count == 0)
                 {
                     string msg = "No GEW, PINAS or STAM file found in the files to process.";
-                    if (useGUI)
-                        MessageBox.Show(msg);
-                    else
-                        Console.WriteLine(msg);
+                    Report(msg, useGUI);
                     return -1;
                 }
 
                 HashSet<string> gewNumbers;
-                string gewDemoError = ValidateGewNumbersHaveDemos(gewFiles, stamFiles, out gewNumbers);
-                if (gewDemoError != null)
+                string pinasValidationError = ValidatePinasfileForWeightsAndDemos(pinasFiles, gewFiles, stamFiles, out gewNumbers);
+                if (pinasValidationError != null)
                 {
-                    if (useGUI)
-                        MessageBox.Show(gewDemoError);
-                    else
-                        Console.WriteLine(gewDemoError);
+                    Report(pinasValidationError, useGUI);
                     return -1;
                 }
-
-                
 
                 if (gewFiles.Count > 0)
                     ConvertGFKWeights(gewFiles, gffDirectory);
@@ -66,9 +147,8 @@ namespace GFKConverter
                 if (stamFiles.Count > 0)
                     domesticids = ConvertGFKDemos(stamFiles, gffDirectory, gewNumbers);
 
-                HashSet<string> missingGewViewers = ValidateViewersHaveWeightAndDemo(pinasFiles, gewFiles);
                 if (pinasFiles.Count > 0)
-                    ConvertGFKViewing(pinasFiles, gffDirectory, domesticids, missingGewViewers);
+                    ConvertGFKViewing(pinasFiles, gffDirectory, domesticids, new HashSet<string>());
 
                 string processedDirectory = Properties.Settings.Default.GFKProcessedDirectory;
                 if (!Directory.Exists(processedDirectory))
@@ -83,56 +163,36 @@ namespace GFKConverter
                     File.Move(sourcePath, destPath);
                 }
 
-                if (useGUI)
-                    MessageBox.Show("Processing complete");
-                else
-                    Console.WriteLine("Processing complete");
+                Report("Processing complete", useGUI);
+                return 0;
             }
             catch (Exception ex)
             {
-                if (useGUI)
-                    MessageBox.Show("An unexpected error occurred: " + ex.ToString());
-                else
-                    Console.WriteLine("An unexpected error occurred: " + ex.ToString());
+                Report("An unexpected error occurred: " + ex.ToString(), useGUI);
                 return -2;
             }
-
-            return 0;
+            finally
+            {
+                if (closeLogOnExit)
+                    CloseLog();
+            }
         }
 
-        private static string ValidateGewNumbersHaveDemos(List<string> gewFiles, List<string> stamFiles, out HashSet<string> gewNumbers)
+        private static string ValidatePinasfileForWeightsAndDemos(List<string> pinasFiles, List<string> gewFiles, List<string> stamFiles, out HashSet<string> gewNumbers)
         {
             gewNumbers = new HashSet<string>();
-            if (gewFiles.Count == 0)
-                return null;
 
             Dictionary<DateTime, HashSet<string>> gewIdsByDate = LoadNormalizedIdsByDate(gewFiles, 1);
             Dictionary<DateTime, HashSet<string>> stamIdsByDate = LoadNormalizedIdsByDate(stamFiles, 0);
 
             foreach (KeyValuePair<DateTime, HashSet<string>> gewEntry in gewIdsByDate)
             {
-                HashSet<string> stamIds;
-                if (!stamIdsByDate.TryGetValue(gewEntry.Key, out stamIds))
-                    stamIds = new HashSet<string>();
-
                 foreach (string id in gewEntry.Value)
-                {
                     gewNumbers.Add(id);
-                    if (!stamIds.Contains(id))
-                        return "There are no demographics defined for " + id;
-                }
             }
 
-            return null;
-        }
-
-        private static HashSet<string> ValidateViewersHaveWeightAndDemo(List<string> pinasFiles, List<string> gewFiles)
-        {
-            HashSet<string> missingGewViewers = new HashSet<string>();
             if (pinasFiles.Count == 0)
-                return missingGewViewers;
-
-            Dictionary<DateTime, HashSet<string>> gewIdsByDate = LoadNormalizedIdsByDate(gewFiles, 1);
+                return null;
 
             foreach (string pinasFile in pinasFiles)
             {
@@ -144,15 +204,40 @@ namespace GFKConverter
                 if (!gewIdsByDate.TryGetValue(fileDate.Date, out gewIds))
                     gewIds = new HashSet<string>();
 
-                List<string> viewers = ReadUniqueViewerNumbers(pinasFile, 4);
-                foreach (string viewer in viewers)
+                HashSet<string> stamIds;
+                if (!stamIdsByDate.TryGetValue(fileDate.Date, out stamIds))
+                    stamIds = new HashSet<string>();
+
+                List<string> personIds = ReadUniquePersonIds(pinasFile);
+                string pinasFileName = Path.GetFileName(pinasFile);
+                foreach (string personId in personIds)
                 {
-                    if (!gewIds.Contains(viewer))
-                        missingGewViewers.Add(viewer);
+                    if (!gewIds.Contains(personId))
+                        return "For the file " + pinasFileName + "  the respondent " + personId + " has no weight defined in the GEW file.";
+                    if (!stamIds.Contains(personId))
+                        return "For the file " + pinasFileName + "  the respondent " + personId + " has no demographic defined in the STAM file.";
                 }
             }
 
-            return missingGewViewers;
+            return null;
+        }
+
+        private static List<string> ReadUniquePersonIds(string pinasFile)
+        {
+            int personIdColumn = 4;
+            if (File.Exists(pinasFile))
+            {
+                string[] lines = File.ReadAllLines(pinasFile);
+                if (lines.Length > 0)
+                {
+                    string[] headings = lines[0].Split(';');
+                    int headingColumn = FindHeadingColumn(headings, "Person-ID");
+                    if (headingColumn >= 0)
+                        personIdColumn = headingColumn;
+                }
+            }
+
+            return ReadUniqueViewerNumbers(pinasFile, personIdColumn);
         }
 
         private static Dictionary<DateTime, HashSet<string>> LoadNormalizedIdsByDate(List<string> files, int columnIndex)
@@ -333,13 +418,22 @@ namespace GFKConverter
                         if (int.TryParse(stationRaw, NumberStyles.Integer, CultureInfo.InvariantCulture, out stationKey)
                             && stationMap.TryGetValue(stationKey, out mappedStation))
                         {
-                            station = mappedStation;
+                            string mappedStation;
+                            int mappedStationValue;
+                            if (stationMap.TryGetValue(stationRawValue, out mappedStation)
+                                && int.TryParse(mappedStation, NumberStyles.Integer, CultureInfo.InvariantCulture, out mappedStationValue))
+                            {
+                                station = ToFourDigitStation(mappedStationValue);
+                            }
+                            else
+                            {
+                                station = ToFourDigitStation(stationRawValue);
+                            }
                         }
-                        else if (unknownStations.Add(station))
+                        else
                         {
-                            string msg = "Station number " + station + " is not defined in GfKStats.txt";
-                            Console.WriteLine(msg);
-                            AppendToLog(msg);
+                            station = ToFourDigitStation(stationRaw);
+                            stationRawValue = 0;
                         }
 
                         string stnname = fields.Length > stationColumn ? fields[stationColumn].Trim().Replace("\"", "") : "";
@@ -410,16 +504,21 @@ namespace GFKConverter
                         sw.WriteLine(progdate.ToString("yyyyMMdd" + HHID + "001" + station + starttime + duration + tsvFlags + flags));
                         // And one more for total viewing Station 0
                         // Flag 13 - Set if VOD-Platform is greater than 0
-                        // but only for the total line. 
+                        // and equals the original station from the file (not the mapped station).
+                        // but only for the total line.
                         int vodPlatformValue;
                         if (int.TryParse(vodPlatform, NumberStyles.Integer, CultureInfo.InvariantCulture, out vodPlatformValue)
-                            && vodPlatformValue > 0)
+                            && vodPlatformValue > 0
+                            && vodPlatformValue == stationRawValue)
                         {
                             viewflags[12] = '1';
                             flags = new string(viewflags);
                         }
-                        //if (station != "0000") {
-                        sw.WriteLine(progdate.ToString("yyyyMMdd" + HHID + "001" + "0000" + starttime + duration + tsvFlags + flags));
+                        
+                        if (station != "0000")
+                        {
+                            sw.WriteLine(progdate.ToString("yyyyMMdd" + HHID + "001" + "0000" + starttime + duration + tsvFlags + flags));
+                        }
                         
                     }
                 }
@@ -454,12 +553,16 @@ namespace GFKConverter
             public string Title;
             public int FlagPosition;
             public int FlagPadding;
+            public DateTime StartDate;
+            public DateTime EndDate;
         }
 
         private static List<string> ConvertGFKDemos(List<string> stamFiles, string gffDirectory, HashSet<string> gewNumbers)
         {
             List<string> domesticids = new List<string>();
             HashSet<DemoControlInfo> DemoControl = ReadDemoControl();
+            HashSet<string> missingHeadings = new HashSet<string>();
+            HashSet<string> reportedMissingFromStam = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (string stamFile in stamFiles)
             {
                 Console.WriteLine("Converting " + Path.GetFileName(stamFile));
@@ -470,13 +573,24 @@ namespace GFKConverter
                     continue;
 
                 string outputPath = Path.Combine(gffDirectory, "D" + fileDate.ToString("yyyyMMdd") + ".DAT");
+                HashSet<string> stamHeadings = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 using (StreamWriter sw = new StreamWriter(outputPath))
                 {
 
                     List<string> DemoHeadings = new List<string>();
                     string[] headingFields = lines[0].Split(';');
-                    foreach (string heading in headingFields)
-                        DemoHeadings.Add(heading.Trim().Replace("\"", ""));
+                    foreach (string headingField in headingFields)
+                        DemoHeadings.Add(headingField.Trim().Replace("\"", ""));
+
+                    for (int h = 1; h < DemoHeadings.Count; h++)
+                    {
+                        string stamHeading = DemoHeadings[h];
+                        if (stamHeading.Length > 31)
+                            stamHeading = stamHeading.Substring(0, 31);
+                        stamHeading = stamHeading.Trim();
+                        if (stamHeading.Length > 0)
+                            stamHeadings.Add(stamHeading);
+                    }
 
                     for (int i = 1; i < lines.Length; i++)
                     {
@@ -513,15 +627,37 @@ namespace GFKConverter
 
                             DemoControlInfo demoInfo = FindDemoControl(DemoControl, heading);
                             if (demoInfo == null)
+                            {
+                                if (missingHeadings.Add(heading))
+                                    Console.WriteLine("Demographic " + heading + " is not defined in democontrol.dat");
                                 continue;
+                            }
 
                             string item = fields[f].Trim().Replace("\"", "");
+                            if (string.Equals(heading, "Age", StringComparison.OrdinalIgnoreCase))
+                            {
+                                int age;
+                                if (int.TryParse(item, NumberStyles.Integer, CultureInfo.InvariantCulture, out age) && age > 99)
+                                    item = "99";
+                            }
                             PlaceFlag(outputLine, demoInfo.FlagPosition, demoInfo.FlagPadding, item);
                         }
 
                         sw.WriteLine(outputLine.ToString());
                     }
                 }
+
+                List<string> missingFromStam = new List<string>();
+                foreach (DemoControlInfo info in DemoControl)
+                {
+                    if (fileDate.Date < info.StartDate.Date || fileDate.Date > info.EndDate.Date)
+                        continue;
+                    if (!stamHeadings.Contains(info.Title) && reportedMissingFromStam.Add(info.Title))
+                        missingFromStam.Add(info.Title);
+                }
+                missingFromStam.Sort(StringComparer.OrdinalIgnoreCase);
+                foreach (string title in missingFromStam)
+                    Console.WriteLine("Demographic " + title + " is defined in democontrol.dat but not in the STAM file");
             }
             return domesticids;
         }
@@ -537,15 +673,6 @@ namespace GFKConverter
                     continue;
 
                 string[] lines = File.ReadAllLines(pinasFile);
-                if (lines.Length == 0)
-                    continue;
-
-                string[] headings = lines[0].Split(';');
-                int stationIdColumn = FindHeadingColumn(headings, "Station ID");
-                int stationColumn = FindHeadingColumn(headings, "Station");
-                if (stationIdColumn < 0 || stationColumn < 0)
-                    continue;
-
                 for (int i = 1; i < lines.Length; i++)
                 {
                     string line = lines[i].Trim();
@@ -553,10 +680,10 @@ namespace GFKConverter
                         continue;
 
                     string[] fields = line.Split(';');
-                    if (fields.Length <= stationIdColumn || fields.Length <= stationColumn)
+                    if (fields.Length <= 10)
                         continue;
 
-                    string stationRaw = fields[stationIdColumn].Trim().Replace("\"", "");
+                    string stationRaw = fields[10].Trim().Replace("\"", "");
                     int stationRawValue;
                     if (!int.TryParse(stationRaw, NumberStyles.Integer, CultureInfo.InvariantCulture, out stationRawValue))
                         continue;
@@ -571,7 +698,8 @@ namespace GFKConverter
                 }
             }
 
-            string logPath = GetLogPath();
+            string logDirectory = Path.Combine(Directory.GetCurrentDirectory(), "logs");
+            string logPath = Path.Combine(logDirectory, "GFKStats.log");
             bool onlyStationZero = missingStations.Count == 1 && missingStations.ContainsKey(0);
             if (missingStations.Count == 0 || onlyStationZero)
             {
@@ -596,22 +724,24 @@ namespace GFKConverter
             return "Wrote " + stations.Count + " station(s) to " + logPath;
         }
 
-        private static string GetLogPath()
+        private static string ToFourDigitStation(int stationNumber)
         {
-            return Path.Combine(Directory.GetCurrentDirectory(), "logs", "GFKStats.log");
+            int normalized = stationNumber % 10000;
+            if (normalized < 0)
+                normalized += 10000;
+            return normalized.ToString("0000", CultureInfo.InvariantCulture);
         }
 
-        private static void EnsureLogDirectory()
+        private static string ToFourDigitStation(string stationText)
         {
-            string logDirectory = Path.Combine(Directory.GetCurrentDirectory(), "logs");
-            if (!Directory.Exists(logDirectory))
-                Directory.CreateDirectory(logDirectory);
-        }
+            int stationNumber;
+            if (int.TryParse(stationText, NumberStyles.Integer, CultureInfo.InvariantCulture, out stationNumber))
+                return ToFourDigitStation(stationNumber);
 
-        private static void AppendToLog(string message)
-        {
-            EnsureLogDirectory();
-            File.AppendAllText(GetLogPath(), message + Environment.NewLine);
+            string station = stationText == null ? "" : stationText.Trim();
+            if (station.Length > 4)
+                station = station.Substring(station.Length - 4);
+            return station.PadLeft(4, '0');
         }
 
         private static Dictionary<int, string> ReadStationMap()
@@ -688,10 +818,24 @@ namespace GFKConverter
                 info.Title = strline.Substring(8, 31).Trim();
                 info.FlagPosition = int.Parse(strline.Substring(40, 4).Trim());
                 info.FlagPadding = int.Parse(strline.Substring(44, 2).Trim());
+                if (strline.Length >= 63)
+                {
+                    info.StartDate = ParseYyyyMmDd(strline.Substring(47, 8));
+                    info.EndDate = ParseYyyyMmDd(strline.Substring(55, 8));
+                }
                 if (info.Title.Length > 0)
                     demoControl.Add(info);
             }
             return demoControl;
+        }
+
+        private static DateTime ParseYyyyMmDd(string value)
+        {
+            DateTime date;
+            value = value.Trim();
+            if (!DateTime.TryParseExact(value, "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out date))
+                throw new FormatException("Invalid YYYYMMDD date in democontrol.dat: " + value);
+            return date;
         }
 
         private static DemoControlInfo FindDemoControl(HashSet<DemoControlInfo> demoControl, string title)

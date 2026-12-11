@@ -22,22 +22,30 @@ namespace GFKConverter
             }
             else
             {
-                DateTime date;
-                if (!DateTime.TryParseExact(args[0], "yyyyMMdd", CultureInfo.InvariantCulture,
-                    DateTimeStyles.None, out date))
+                GFKBatchConverter.OpenLog();
+                try
                 {
-                    Console.WriteLine("Invalid date: " + args[0] + ". Expected YYYYMMDD.");
-                    return -1;
-                }
+                    DateTime date;
+                    if (!DateTime.TryParseExact(args[0], "yyyyMMdd", CultureInfo.InvariantCulture,
+                        DateTimeStyles.None, out date))
+                    {
+                        Console.WriteLine("Invalid date: " + args[0] + ". Expected YYYYMMDD.");
+                        return -1;
+                    }
 
-                List<string> filesToProcess;
-                if (!GFKConvert.TryGetFilesToProcessForDate(Properties.Settings.Default.GFKFileDirectory, date, out filesToProcess))
+                    List<string> filesToProcess;
+                    if (!GFKConvert.TryGetFilesToProcessForDate(Properties.Settings.Default.GFKFileDirectory, date, out filesToProcess))
+                    {
+                        Console.WriteLine("Date " + args[0] + " was not found in the available dates.");
+                        return -1;
+                    }
+
+                    return GFKBatchConverter.Convertfiles(filesToProcess, false);
+                }
+                finally
                 {
-                    Console.WriteLine("Date " + args[0] + " was not found in the available dates.");
-                    return -1;
+                    GFKBatchConverter.CloseLog();
                 }
-
-                return GFKBatchConverter.Convertfiles(filesToProcess, false);
             }
         }
     }
