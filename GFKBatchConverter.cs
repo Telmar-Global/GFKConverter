@@ -337,7 +337,6 @@ namespace GFKConverter
         {
             Dictionary<int, string> stationMap = ReadStationMap();
             HashSet<int> ignoredStations = ReadIgnoredStations();
-            HashSet<string> unknownStations = new HashSet<string>();
             foreach (string pinasFile in pinasFiles)
             {
                 Console.WriteLine("Converting " + Path.GetFileName(pinasFile));
@@ -410,30 +409,15 @@ namespace GFKConverter
                             && (stationRawValue == 0 || ignoredStations.Contains(stationRawValue)))
                             continue;
 
-                        string station = stationRaw.PadLeft(4, '0');
-                        if (station.Length > 4)
-                            station = station.Substring(station.Length - 4);
-                        int stationKey;
+                        // Default to the PINAS station; only replace it when GFKStats has a mapping.
+                        string station = ToFourDigitStation(stationRaw);
                         string mappedStation;
-                        if (int.TryParse(stationRaw, NumberStyles.Integer, CultureInfo.InvariantCulture, out stationKey)
-                            && stationMap.TryGetValue(stationKey, out mappedStation))
+                        int mappedStationValue;
+                        if (int.TryParse(stationRaw, NumberStyles.Integer, CultureInfo.InvariantCulture, out stationRawValue)
+                            && stationMap.TryGetValue(stationRawValue, out mappedStation)
+                            && int.TryParse(mappedStation, NumberStyles.Integer, CultureInfo.InvariantCulture, out mappedStationValue))
                         {
-                            string mappedStation;
-                            int mappedStationValue;
-                            if (stationMap.TryGetValue(stationRawValue, out mappedStation)
-                                && int.TryParse(mappedStation, NumberStyles.Integer, CultureInfo.InvariantCulture, out mappedStationValue))
-                            {
-                                station = ToFourDigitStation(mappedStationValue);
-                            }
-                            else
-                            {
-                                station = ToFourDigitStation(stationRawValue);
-                            }
-                        }
-                        else
-                        {
-                            station = ToFourDigitStation(stationRaw);
-                            stationRawValue = 0;
+                            station = ToFourDigitStation(mappedStationValue);
                         }
 
                         string stnname = fields.Length > stationColumn ? fields[stationColumn].Trim().Replace("\"", "") : "";
@@ -673,6 +657,15 @@ namespace GFKConverter
                     continue;
 
                 string[] lines = File.ReadAllLines(pinasFile);
+                if (lines.Length == 0)
+                    continue;
+
+                string[] headings = lines[0].Split(';');
+                int stationIdColumn = FindHeadingColumn(headings, "Station ID");
+                int stationColumn = FindHeadingColumn(headings, "Station");
+                if (stationIdColumn < 0 || stationColumn < 0)
+                    continue;
+
                 for (int i = 1; i < lines.Length; i++)
                 {
                     string line = lines[i].Trim();
@@ -680,10 +673,10 @@ namespace GFKConverter
                         continue;
 
                     string[] fields = line.Split(';');
-                    if (fields.Length <= 10)
+                    if (fields.Length <= stationIdColumn || fields.Length <= stationColumn)
                         continue;
 
-                    string stationRaw = fields[10].Trim().Replace("\"", "");
+                    string stationRaw = fields[stationIdColumn].Trim().Replace("\"", "");
                     int stationRawValue;
                     if (!int.TryParse(stationRaw, NumberStyles.Integer, CultureInfo.InvariantCulture, out stationRawValue))
                         continue;
@@ -698,8 +691,7 @@ namespace GFKConverter
                 }
             }
 
-            string logDirectory = Path.Combine(Directory.GetCurrentDirectory(), "logs");
-            string logPath = Path.Combine(logDirectory, "GFKStats.log");
+            string logPath = GetLogPath();
             bool onlyStationZero = missingStations.Count == 1 && missingStations.ContainsKey(0);
             if (missingStations.Count == 0 || onlyStationZero)
             {
@@ -722,6 +714,18 @@ namespace GFKConverter
             }
 
             return "Wrote " + stations.Count + " station(s) to " + logPath;
+        }
+
+        private static string GetLogPath()
+        {
+            return Path.Combine(Directory.GetCurrentDirectory(), "logs", "GFKStats.log");
+        }
+
+        private static void EnsureLogDirectory()
+        {
+            string logDirectory = Path.Combine(Directory.GetCurrentDirectory(), "logs");
+            if (!Directory.Exists(logDirectory))
+                Directory.CreateDirectory(logDirectory);
         }
 
         private static string ToFourDigitStation(int stationNumber)
