@@ -624,6 +624,13 @@ namespace GFKConverter
                                 if (int.TryParse(item, NumberStyles.Integer, CultureInfo.InvariantCulture, out age) && age > 99)
                                     item = "99";
                             }
+                            else if (string.Equals(heading, "Part of Universe", StringComparison.OrdinalIgnoreCase))
+                            {
+                                // Split keeps a space between delimiters as " "; Trim then makes it "".
+                                // PlaceFlag would pad that to 0 — map blank/space to 2 instead.
+                                if (string.IsNullOrWhiteSpace(item))
+                                    item = "2";
+                            }
                             PlaceFlag(outputLine, demoInfo.FlagPosition, demoInfo.FlagPadding, item);
                         }
 
