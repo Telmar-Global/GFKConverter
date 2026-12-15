@@ -485,6 +485,12 @@ namespace GFKConverter
                         }
                         string flags = new string(viewflags);
                         string tsvFlags = new string(TSVflags);
+                        //Set flag 13 for station 0 - 15/12/2026 - From Martin
+                        if (station == "0000") 
+                        {
+                            viewflags[12] = '1';
+                            flags = new string(viewflags);
+                        }
                         sw.WriteLine(progdate.ToString("yyyyMMdd" + HHID + "001" + station + starttime + duration + tsvFlags + flags));
                         // And one more for total viewing Station 0
                         // Flag 13 - Set if VOD-Platform is greater than 0
