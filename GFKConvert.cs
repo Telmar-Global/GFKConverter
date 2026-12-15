@@ -173,6 +173,7 @@ namespace GFKConverter
             try
             {
                 List<DateTime> selectedDates = GetSelectedDates();
+                bool excludeStation0 = chkExcludeStation0.Checked;
                 if (selectedDates.Count > 1)
                 {
                     int failed = 0;
@@ -180,7 +181,7 @@ namespace GFKConverter
                     {
                         List<string> filesForDate;
                         if (!TryGetFilesToProcessForDate(textGfkDir.Text, date, out filesForDate)
-                            || GFKBatchConverter.Convertfiles(filesForDate, false) != 0)
+                            || GFKBatchConverter.Convertfiles(filesForDate, false, excludeStation0) != 0)
                             failed++;
                     }
                     if (failed == 0)
@@ -192,7 +193,7 @@ namespace GFKConverter
                 }
 
                 List<string> filesToProcess = GetSelectedFilesToProcess();
-                GFKBatchConverter.Convertfiles(filesToProcess, true);
+                GFKBatchConverter.Convertfiles(filesToProcess, true, excludeStation0);
                 showAvailableFiles();
             }
             finally

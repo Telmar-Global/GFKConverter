@@ -101,7 +101,7 @@ namespace GFKConverter
                 _logWriter.WriteLine(message);
         }
 
-        public static int Convertfiles(List<string> filestoProcess, bool useGUI)
+        public static int Convertfiles(List<string> filestoProcess, bool useGUI, bool excludeStation0 = false)
         {
             bool closeLogOnExit = _logWriter == null;
             try
@@ -148,7 +148,7 @@ namespace GFKConverter
                     domesticids = ConvertGFKDemos(stamFiles, gffDirectory, gewNumbers);
 
                 if (pinasFiles.Count > 0)
-                    ConvertGFKViewing(pinasFiles, gffDirectory, domesticids, new HashSet<string>());
+                    ConvertGFKViewing(pinasFiles, gffDirectory, domesticids, new HashSet<string>(), excludeStation0);
 
                 string processedDirectory = Properties.Settings.Default.GFKProcessedDirectory;
                 if (!Directory.Exists(processedDirectory))
@@ -333,7 +333,7 @@ namespace GFKConverter
             }
         }
 
-        private static void ConvertGFKViewing(List<string> pinasFiles, string gffDirectory, List<string> domesticids, HashSet<string> missingGewViewers)
+        private static void ConvertGFKViewing(List<string> pinasFiles, string gffDirectory, List<string> domesticids, HashSet<string> missingGewViewers, bool excludeStation0)
         {
             Dictionary<int, string> stationMap = ReadStationMap();
             HashSet<int> ignoredStations = ReadIgnoredStations();
@@ -406,7 +406,7 @@ namespace GFKConverter
                         //Now include again, becasue FLO file cannot handle big numbers 
                         int stationRawValue;
                         if (int.TryParse(stationRaw, NumberStyles.Integer, CultureInfo.InvariantCulture, out stationRawValue)
-                            && (stationRawValue == 0 || ignoredStations.Contains(stationRawValue)))
+                            && (ignoredStations.Contains(stationRawValue)))
                             continue;
 
                         // Default to the PINAS station; only replace it when GFKStats has a mapping.
@@ -499,7 +499,7 @@ namespace GFKConverter
                             flags = new string(viewflags);
                         }
                         
-                        if (station != "0000")
+                        if (!excludeStation0 && station != "0000")
                         {
                             sw.WriteLine(progdate.ToString("yyyyMMdd" + HHID + "001" + "0000" + starttime + duration + tsvFlags + flags));
                         }
