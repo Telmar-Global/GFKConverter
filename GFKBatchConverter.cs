@@ -402,8 +402,8 @@ namespace GFKConverter
                             continue;
 
                         string stationRaw = fields[stationIdColumn].Trim().Replace("\"", "");
-                        //Station 0 must be included now, but only the viewing session, not the Total
-                        //Now include again, becasue FLO file cannot handle big numbers 
+
+                        //Station 0 will now be in GFK Ignore;
                         int stationRawValue;
                         if (int.TryParse(stationRaw, NumberStyles.Integer, CultureInfo.InvariantCulture, out stationRawValue)
                             && (ignoredStations.Contains(stationRawValue)))
@@ -485,30 +485,48 @@ namespace GFKConverter
                         }
                         string flags = new string(viewflags);
                         string tsvFlags = new string(TSVflags);
-                        //Set flag 13 for station 0 - 15/12/2026 - From Martin
-                        if (station == "0000") 
+                        int vodPlatformValue;
+                        bool writeTotal = false;
+                        if (int.TryParse(vodPlatform, NumberStyles.Integer, CultureInfo.InvariantCulture, out vodPlatformValue)
+                            && vodPlatformValue == 0)
                         {
-                            viewflags[12] = '1';
+                            writeTotal = true;
+                            viewflags[12] = '0';
+                            viewflags[13] = '0';
                             flags = new string(viewflags);
+                         }
+                        else
+                        {
+                            if (vodPlatformValue == stationRawValue) 
+                            {
+                                viewflags[12] = '1';
+                                flags = new string(viewflags);
+                            }
+                            else
+                            {
+                                viewflags[12] = '0';
+                                flags = new string(viewflags);
+                                writeTotal = true;
+                            }
                         }
                         sw.WriteLine(progdate.ToString("yyyyMMdd" + HHID + "001" + station + starttime + duration + tsvFlags + flags));
+                        if (writeTotal)
+                        {
+                            sw.WriteLine(progdate.ToString("yyyyMMdd" + HHID + "001" + "0000" + starttime + duration + tsvFlags + flags));
+                        }
+
                         // And one more for total viewing Station 0
                         // Flag 13 - Set if VOD-Platform is greater than 0
                         // and equals the original station from the file (not the mapped station).
                         // but only for the total line.
-                        int vodPlatformValue;
-                        if (int.TryParse(vodPlatform, NumberStyles.Integer, CultureInfo.InvariantCulture, out vodPlatformValue)
-                            && vodPlatformValue > 0
-                            && vodPlatformValue == stationRawValue)
-                        {
-                            viewflags[12] = '1';
-                            flags = new string(viewflags);
-                        }
+                        //if (int.TryParse(vodPlatform, NumberStyles.Integer, CultureInfo.InvariantCulture, out vodPlatformValue)
+                        //    && vodPlatformValue > 0
+                        //    && vodPlatformValue == stationRawValue)
+                        //{
+                        //    viewflags[12] = '1';
+                        //    flags = new string(viewflags);
+                        //}
                         
-                        if (!excludeStation0 && station != "0000")
-                        {
-                            sw.WriteLine(progdate.ToString("yyyyMMdd" + HHID + "001" + "0000" + starttime + duration + tsvFlags + flags));
-                        }
                         
                     }
                 }
