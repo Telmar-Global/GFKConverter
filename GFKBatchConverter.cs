@@ -512,7 +512,7 @@ namespace GFKConverter
                         sw.WriteLine(progdate.ToString("yyyyMMdd" + HHID + "001" + station + starttime + duration + tsvFlags + flags));
                         if (writeTotal)
                         {
-                            sw.WriteLine(progdate.ToString("yyyyMMdd" + HHID + "001" + "0000" + starttime + duration + tsvFlags + flags));
+                        //    sw.WriteLine(progdate.ToString("yyyyMMdd" + HHID + "001" + "0000" + starttime + duration + tsvFlags + flags));
                         }
 
                         // And one more for total viewing Station 0

@@ -49,7 +49,6 @@
             this.tvDemo = new System.Windows.Forms.TreeView();
             this.btnGFKStats = new System.Windows.Forms.Button();
             this.btnUniverse = new System.Windows.Forms.Button();
-            this.chkExcludeStation0 = new System.Windows.Forms.CheckBox();
             this.groupBox1.SuspendLayout();
             this.groupBox2.SuspendLayout();
             this.groupBox3.SuspendLayout();
@@ -65,16 +64,6 @@
             this.cmdProcessToIntermediate.Text = "Process To GFF";
             this.cmdProcessToIntermediate.UseVisualStyleBackColor = true;
             this.cmdProcessToIntermediate.Click += new System.EventHandler(this.cmdProcessToIntermediate_Click);
-            // 
-            // chkExcludeStation0
-            // 
-            this.chkExcludeStation0.AutoSize = true;
-            this.chkExcludeStation0.Location = new System.Drawing.Point(576, 313);
-            this.chkExcludeStation0.Name = "chkExcludeStation0";
-            this.chkExcludeStation0.Size = new System.Drawing.Size(116, 17);
-            this.chkExcludeStation0.TabIndex = 16;
-            this.chkExcludeStation0.Text = "Exclude Station 0";
-            this.chkExcludeStation0.UseVisualStyleBackColor = true;
             // 
             // button6
             // 
@@ -273,7 +262,6 @@
             this.AutoScaleDimensions = new System.Drawing.SizeF(6F, 13F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             this.ClientSize = new System.Drawing.Size(751, 386);
-            this.Controls.Add(this.chkExcludeStation0);
             this.Controls.Add(this.btnUniverse);
             this.Controls.Add(this.btnGFKStats);
             this.Controls.Add(this.groupBox4);
@@ -317,6 +305,5 @@
         private System.Windows.Forms.TreeView tvDemo;
         private System.Windows.Forms.Button btnGFKStats;
         private System.Windows.Forms.Button btnUniverse;
-        private System.Windows.Forms.CheckBox chkExcludeStation0;
     }
 }
